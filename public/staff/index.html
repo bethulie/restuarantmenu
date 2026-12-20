@@ -25,6 +25,11 @@ button{min-height:50px;padding:0 18px;border:0;border-radius:12px;font-weight:70
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .info{flex:1;min-height:0;padding:0;border-radius:0;background:none;color:inherit;text-align:left;font-weight:400;font-size:inherit}
 .hint{display:block;margin-top:2px;color:var(--teal);font-weight:600;font-size:.9rem}
+.prog{display:block;color:var(--muted);font-weight:600;font-size:.9rem}
+.prog.ready{color:var(--ok);font-weight:700}
+.tick{display:flex;align-items:center;gap:12px;min-height:46px;cursor:pointer}
+.tick input{flex:none;width:26px;height:26px;min-height:0;margin:0;padding:0;accent-color:var(--ok)}
+.tick.is-done span{text-decoration:line-through;color:var(--muted)}
 .paytag{display:block;font-weight:700;color:var(--chili)}
 .detail[hidden]{display:none}
 .detail{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
@@ -93,12 +98,30 @@ function render(tables){
     var hint = document.createElement("span"); hint.className = "hint";
     var pay = null;
     if (t.payment){ pay = document.createElement("span"); pay.className = "paytag"; pay.textContent = "Payment: " + t.payment; }
-    info.appendChild(num); info.appendChild(when); if (pay) info.appendChild(pay); info.appendChild(hint);
+    var n = (t.items || []).length, ticked = t.ticked || [];
+    var d = ticked.filter(function(i){ return i < n; }).length;
+    var prog = null;
+    if (n){
+      prog = document.createElement("span"); prog.className = "prog" + (d === n ? " ready" : "");
+      prog.textContent = d === n ? "All dishes ready \u2713" : d + " of " + n + " dishes ready";
+    }
+    info.appendChild(num); info.appendChild(when); if (pay) info.appendChild(pay); if (prog) info.appendChild(prog); info.appendChild(hint);
 
     var detail = document.createElement("div"); detail.className = "detail";
     if (t.items && t.items.length){
       var ul = document.createElement("ul");
-      t.items.forEach(function(line){ var li = document.createElement("li"); li.textContent = line; ul.appendChild(li); });
+      t.items.forEach(function(line, idx){
+        var li = document.createElement("li");
+        var lab = document.createElement("label"); lab.className = "tick";
+        var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = ticked.indexOf(idx) !== -1;
+        var txt = document.createElement("span"); txt.textContent = line;
+        if (cb.checked) lab.classList.add("is-done");
+        cb.addEventListener("change", function(){
+          lab.classList.toggle("is-done", cb.checked);
+          post({ action: "tick", table: t.table, index: idx, done: cb.checked, pin: pin }).then(load).catch(function(){});
+        });
+        lab.appendChild(cb); lab.appendChild(txt); li.appendChild(lab); ul.appendChild(li);
+      });
       detail.appendChild(ul);
       if (t.total){ var tot = document.createElement("p"); tot.className = "tot"; tot.textContent = "Total: " + t.total; detail.appendChild(tot); }
     } else {
