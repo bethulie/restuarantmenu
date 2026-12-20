@@ -21,7 +21,16 @@ button{min-height:50px;padding:0 18px;border:0;border-radius:12px;font-weight:70
 .ghost{margin-top:22px;background:none;border:1.5px solid var(--line);color:var(--muted)}
 .msg{min-height:1.5em;margin:10px 0 0;color:var(--chili);font-weight:600}
 .stamp{margin:0 0 12px;color:var(--muted);font-size:.9rem}
-.card{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;padding:14px 16px;border:2px solid var(--line);border-radius:14px;background:var(--surface)}
+.card{margin:10px 0;padding:14px 16px;border:2px solid var(--line);border-radius:14px;background:var(--surface)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.info{flex:1;min-height:0;padding:0;border-radius:0;background:none;color:inherit;text-align:left;font-weight:400;font-size:inherit}
+.hint{display:block;margin-top:2px;color:var(--teal);font-weight:600;font-size:.9rem}
+.detail[hidden]{display:none}
+.detail{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.detail ul{list-style:none;margin:0;padding:0}
+.detail li{padding:6px 0;font-weight:600}
+.detail .tot{margin:8px 0 0;font:700 1.15rem Georgia,serif}
+.detail .none{margin:0;color:var(--muted)}
 .num{font:800 1.6rem Georgia,serif}
 .when{display:block;color:var(--muted);font-size:.9rem}
 .done{background:var(--ok);color:var(--ok-ink);white-space:nowrap}
@@ -65,18 +74,42 @@ function lock(msg){
   $("board").hidden = true; $("login").hidden = false;
   $("loginmsg").textContent = msg || "";
 }
+var open = {};
 function render(tables){
   var list = $("list"); list.textContent = "";
   if (!tables.length){
+    open = {};
     var e = document.createElement("div"); e.className = "empty"; e.textContent = "No tables are waiting.";
     list.appendChild(e); return;
   }
   tables.forEach(function(t){
     var card = document.createElement("div"); card.className = "card";
-    var info = document.createElement("div");
+    var top = document.createElement("div"); top.className = "top";
+
+    var info = document.createElement("button"); info.type = "button"; info.className = "info";
     var num = document.createElement("span"); num.className = "num"; num.textContent = "Table " + t.table;
     var when = document.createElement("span"); when.className = "when"; when.textContent = "Ordered " + ago(t.since);
-    info.appendChild(num); info.appendChild(when);
+    var hint = document.createElement("span"); hint.className = "hint";
+    info.appendChild(num); info.appendChild(when); info.appendChild(hint);
+
+    var detail = document.createElement("div"); detail.className = "detail";
+    if (t.items && t.items.length){
+      var ul = document.createElement("ul");
+      t.items.forEach(function(line){ var li = document.createElement("li"); li.textContent = line; ul.appendChild(li); });
+      detail.appendChild(ul);
+      if (t.total){ var tot = document.createElement("p"); tot.className = "tot"; tot.textContent = "Total: " + t.total; detail.appendChild(tot); }
+    } else {
+      var none = document.createElement("p"); none.className = "none"; none.textContent = "No order details were saved for this table.";
+      detail.appendChild(none);
+    }
+    function setOpen(v){
+      open[t.table] = v; detail.hidden = !v;
+      info.setAttribute("aria-expanded", v ? "true" : "false");
+      hint.textContent = v ? "Hide order \u25B4" : "Tap to see order \u25BE";
+    }
+    setOpen(!!open[t.table]);
+    info.addEventListener("click", function(){ setOpen(detail.hidden); });
+
     var btn = document.createElement("button"); btn.className = "done"; btn.type = "button"; btn.textContent = "Mark complete";
     var armed = false, reset = null;
     btn.addEventListener("click", function(){
@@ -85,10 +118,12 @@ function render(tables){
         reset = setTimeout(function(){ armed = false; btn.classList.remove("sure"); btn.textContent = "Mark complete"; }, 3500);
         return;
       }
-      clearTimeout(reset); btn.disabled = true;
+      clearTimeout(reset); btn.disabled = true; delete open[t.table];
       post({ action: "release", table: t.table, pin: pin }).then(load).catch(function(){ btn.disabled = false; });
     });
-    card.appendChild(info); card.appendChild(btn); list.appendChild(card);
+
+    top.appendChild(info); top.appendChild(btn);
+    card.appendChild(top); card.appendChild(detail); list.appendChild(card);
   });
 }
 function load(){

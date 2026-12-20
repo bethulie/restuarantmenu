@@ -27,7 +27,7 @@ async function activeTables(store) {
       await store.delete(key);
       continue;
     }
-    out.push({ table: key, since: rec.since });
+    out.push({ table: key, since: rec.since, items: rec.items || [], total: rec.total || "" });
   }
   return out.sort((a, b) => a.since - b.since);
 }
@@ -58,7 +58,9 @@ export default async (req) => {
       if (existing && Date.now() - existing.since < TTL_MINUTES * 60000) {
         return json({ error: "busy" }, 409);
       }
-      await store.setJSON(t, { since: Date.now() });
+      const items = Array.isArray(body.items) ? body.items.slice(0, 40).map((x) => String(x).slice(0, 120)) : [];
+      const total = typeof body.total === "string" ? body.total.slice(0, 80) : "";
+      await store.setJSON(t, { since: Date.now(), items, total });
       return json({ ok: true });
     }
 

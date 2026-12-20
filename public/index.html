@@ -241,7 +241,8 @@ function showTableMsg(){
 }
 function claimTable(){
   var t = tnum(); if (!t) return Promise.resolve(true);
-  return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim", table: t }), keepalive: true })
+  var o = order();
+  return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim", table: t, items: o.lines, total: totalText(o) }), keepalive: true })
     .then(function(r){ return r.status !== 409; })
     .catch(function(){ return true; });
 }
