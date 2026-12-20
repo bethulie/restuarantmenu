@@ -44,7 +44,7 @@ async function activeTables(store) {
       await store.delete(key);
       continue;
     }
-    out.push({ table: key, since: rec.since, items: rec.items || [], total: rec.total || "", payment: rec.payment || "" });
+    out.push({ table: key, since: rec.since, items: rec.items || [], total: rec.total || "", payment: rec.payment || "", ticked: rec.ticked || [] });
   }
   return out.sort((a, b) => a.since - b.since);
 }
@@ -93,6 +93,20 @@ export default async (req) => {
     if (body.action === "list") {
       return json({ tables: await activeTables(store) });
     }
+    // Staff tick (or un-tick) one dish as prepared.
+    if (body.action === "tick") {
+      const t = clean(body.table);
+      const idx = Number.isInteger(body.index) ? body.index : -1;
+      const rec = t ? await store.get(t, { type: "json" }) : null;
+      if (!rec) return json({ error: "no such order" }, 404);
+      if (idx < 0 || idx >= (rec.items || []).length) return json({ error: "invalid dish" }, 400);
+      const set = new Set(rec.ticked || []);
+      if (body.done) set.add(idx);
+      else set.delete(idx);
+      await store.setJSON(t, { ...rec, ticked: [...set].sort((a, b) => a - b) });
+      return json({ ok: true });
+    }
+
     if (body.action === "release") {
       const t = clean(body.table);
       if (!t) return json({ error: "invalid table" }, 400);
