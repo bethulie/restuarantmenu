@@ -1,0 +1,89 @@
+// Keeps track of which tables have an order in progress.
+// Uses Netlify Blobs (built into Netlify, no separate database account needed).
+import { getStore } from "@netlify/blobs";
+
+// A table is freed automatically after this long, even if staff forget to mark it complete.
+const TTL_MINUTES = 120;
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+// Table numbers: 1-6 letters, digits or dashes, stored in upper case.
+const clean = (t) => {
+  t = String(t ?? "").trim().toUpperCase();
+  return /^[A-Z0-9-]{1,6}$/.test(t) ? t : null;
+};
+
+async function activeTables(store) {
+  const { blobs } = await store.list();
+  const now = Date.now();
+  const out = [];
+  for (const { key } of blobs) {
+    const rec = await store.get(key, { type: "json" });
+    if (!rec || now - rec.since > TTL_MINUTES * 60000) {
+      await store.delete(key);
+      continue;
+    }
+    out.push({ table: key, since: rec.since });
+  }
+  return out.sort((a, b) => a.since - b.since);
+}
+
+export default async (req) => {
+  try {
+    const store = getStore({ name: "tables", consistency: "strong" });
+
+    // Customers: which tables are busy right now?
+    if (req.method === "GET") {
+      const list = await activeTables(store);
+      return json({ busy: list.map((x) => x.table) });
+    }
+    if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "bad request" }, 400);
+    }
+
+    // Customers: reserve a table when they send an order.
+    if (body.action === "claim") {
+      const t = clean(body.table);
+      if (!t) return json({ error: "invalid table" }, 400);
+      const existing = await store.get(t, { type: "json" });
+      if (existing && Date.now() - existing.since < TTL_MINUTES * 60000) {
+        return json({ error: "busy" }, 409);
+      }
+      await store.setJSON(t, { since: Date.now() });
+      return json({ ok: true });
+    }
+
+    // Everything below is staff only.
+    const staffPin = process.env.STAFF_PIN;
+    if (!staffPin) return json({ error: "STAFF_PIN is not set on the server" }, 500);
+    if (String(body.pin ?? "") !== staffPin) {
+      await new Promise((r) => setTimeout(r, 600)); // slows down guessing
+      return json({ error: "wrong pin" }, 401);
+    }
+
+    if (body.action === "list") {
+      return json({ tables: await activeTables(store) });
+    }
+    if (body.action === "release") {
+      const t = clean(body.table);
+      if (!t) return json({ error: "invalid table" }, 400);
+      await store.delete(t);
+      return json({ ok: true });
+    }
+    return json({ error: "unknown action" }, 400);
+  } catch (err) {
+    console.error(err);
+    return json({ error: "server error" }, 500);
+  }
+};
+
+export const config = { path: "/api/tables" };

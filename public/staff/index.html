@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Staff – Karachi Karahi House</title>
+<style>
+:root{--bg:#fbf4e4;--surface:#fffaf0;--ink:#2a1a12;--muted:#6e5a4c;--chili:#b3261e;--teal:#0f5a55;--line:#e4d3b4;--ok:#128c4a;--ok-ink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1410;--surface:#261c16;--ink:#f6ead6;--muted:#c3ad96;--chili:#ff8a7a;--teal:#5cc2b8;--line:#43332a;--ok:#25d366;--ok-ink:#0d2a18}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Segoe UI",system-ui,sans-serif}
+.wrap{max-width:520px;margin:0 auto;padding:24px 18px 48px}
+h1{margin:0;font:800 1.9rem/1.1 Georgia,serif;color:var(--chili)}
+h1 small{display:block;margin-top:4px;font:600 1rem "Segoe UI",system-ui,sans-serif;color:var(--teal)}
+h2{margin:28px 0 4px;font:700 1.4rem Georgia,serif;color:var(--teal)}
+label{display:block;margin:22px 0 6px;font-weight:600}
+input{width:100%;min-height:52px;padding:0 14px;border:2px solid var(--teal);border-radius:12px;background:var(--surface);color:var(--ink);font-weight:600;font-size:1.2rem;font-family:inherit}
+button{min-height:50px;padding:0 18px;border:0;border-radius:12px;font-weight:700;font-size:1rem;font-family:inherit;cursor:pointer}
+.primary{width:100%;margin-top:12px;background:var(--teal);color:var(--bg)}
+.ghost{margin-top:22px;background:none;border:1.5px solid var(--line);color:var(--muted)}
+.msg{min-height:1.5em;margin:10px 0 0;color:var(--chili);font-weight:600}
+.stamp{margin:0 0 12px;color:var(--muted);font-size:.9rem}
+.card{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;padding:14px 16px;border:2px solid var(--line);border-radius:14px;background:var(--surface)}
+.num{font:800 1.6rem Georgia,serif}
+.when{display:block;color:var(--muted);font-size:.9rem}
+.done{background:var(--ok);color:var(--ok-ink);white-space:nowrap}
+.done.sure{background:var(--chili);color:var(--bg)}
+.empty{padding:18px;border:2px dashed var(--line);border-radius:14px;color:var(--muted);text-align:center}
+button:focus-visible,input:focus-visible{outline:3px solid #e8a317;outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Karachi Karahi House<small>Staff – tables</small></h1>
+
+  <form id="login">
+    <label for="pin">Staff PIN</label>
+    <input id="pin" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Unlock</button>
+    <p id="loginmsg" class="msg" role="alert"></p>
+  </form>
+
+  <section id="board" hidden>
+    <h2>Orders in progress</h2>
+    <p id="stamp" class="stamp"></p>
+    <div id="list"></div>
+    <button id="lock" class="ghost" type="button">Lock screen</button>
+  </section>
+</div>
+
+<script>
+var API = "/api/tables", pin = "", timer = null;
+var $ = function(id){ return document.getElementById(id); };
+try { pin = sessionStorage.getItem("kkh_pin") || ""; } catch (e) {}
+
+function post(body){
+  return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+function ago(ms){ var m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? "just now" : m + " min ago"; }
+
+function lock(msg){
+  pin = ""; try { sessionStorage.removeItem("kkh_pin"); } catch (e) {}
+  clearInterval(timer); timer = null;
+  $("board").hidden = true; $("login").hidden = false;
+  $("loginmsg").textContent = msg || "";
+}
+function render(tables){
+  var list = $("list"); list.textContent = "";
+  if (!tables.length){
+    var e = document.createElement("div"); e.className = "empty"; e.textContent = "No tables are waiting.";
+    list.appendChild(e); return;
+  }
+  tables.forEach(function(t){
+    var card = document.createElement("div"); card.className = "card";
+    var info = document.createElement("div");
+    var num = document.createElement("span"); num.className = "num"; num.textContent = "Table " + t.table;
+    var when = document.createElement("span"); when.className = "when"; when.textContent = "Ordered " + ago(t.since);
+    info.appendChild(num); info.appendChild(when);
+    var btn = document.createElement("button"); btn.className = "done"; btn.type = "button"; btn.textContent = "Mark complete";
+    var armed = false, reset = null;
+    btn.addEventListener("click", function(){
+      if (!armed){
+        armed = true; btn.classList.add("sure"); btn.textContent = "Tap again to confirm";
+        reset = setTimeout(function(){ armed = false; btn.classList.remove("sure"); btn.textContent = "Mark complete"; }, 3500);
+        return;
+      }
+      clearTimeout(reset); btn.disabled = true;
+      post({ action: "release", table: t.table, pin: pin }).then(load).catch(function(){ btn.disabled = false; });
+    });
+    card.appendChild(info); card.appendChild(btn); list.appendChild(card);
+  });
+}
+function load(){
+  return post({ action: "list", pin: pin }).then(function(r){
+    if (r.status === 401){ lock("Wrong PIN."); return; }
+    if (!r.ok){ $("stamp").textContent = "Server problem – retrying…"; return; }
+    return r.json().then(function(j){
+      $("login").hidden = true; $("board").hidden = false;
+      try { sessionStorage.setItem("kkh_pin", pin); } catch (e) {}
+      render(j.tables || []);
+      $("stamp").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (!timer) timer = setInterval(load, 10000);
+    });
+  }).catch(function(){ $("stamp").textContent = "Can't reach the server – retrying…"; });
+}
+$("login").addEventListener("submit", function(e){
+  e.preventDefault(); pin = $("pin").value; $("pin").value = ""; $("loginmsg").textContent = ""; load();
+});
+$("lock").addEventListener("click", function(){ lock(""); });
+if (pin) load();
+</script>
+</body>
+</html>
