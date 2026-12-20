@@ -17,6 +17,23 @@ const clean = (t) => {
   return /^[A-Z0-9-]{1,6}$/.test(t) ? t : null;
 };
 
+// Optional push notification to the owner's phone (free, via the ntfy app).
+// Only runs if NTFY_TOPIC is set in Netlify. Never blocks or breaks an order if it fails.
+async function notify(title, message) {
+  const topic = process.env.NTFY_TOPIC;
+  if (!topic) return;
+  try {
+    await fetch("https://ntfy.sh/" + encodeURIComponent(topic), {
+      method: "POST",
+      headers: { Title: title, Tags: "white_check_mark" },
+      body: message,
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (err) {
+    console.error("notification failed", err);
+  }
+}
+
 async function activeTables(store) {
   const { blobs } = await store.list();
   const now = Date.now();
@@ -27,7 +44,7 @@ async function activeTables(store) {
       await store.delete(key);
       continue;
     }
-    out.push({ table: key, since: rec.since, items: rec.items || [], total: rec.total || "" });
+    out.push({ table: key, since: rec.since, items: rec.items || [], total: rec.total || "", payment: rec.payment || "" });
   }
   return out.sort((a, b) => a.since - b.since);
 }
@@ -60,7 +77,8 @@ export default async (req) => {
       }
       const items = Array.isArray(body.items) ? body.items.slice(0, 40).map((x) => String(x).slice(0, 120)) : [];
       const total = typeof body.total === "string" ? body.total.slice(0, 80) : "";
-      await store.setJSON(t, { since: Date.now(), items, total });
+      const payment = ["Cash", "Card", "Bank transfer"].includes(body.payment) ? body.payment : "";
+      await store.setJSON(t, { since: Date.now(), items, total, payment });
       return json({ ok: true });
     }
 
@@ -78,7 +96,9 @@ export default async (req) => {
     if (body.action === "release") {
       const t = clean(body.table);
       if (!t) return json({ error: "invalid table" }, 400);
+      const rec = await store.get(t, { type: "json" });
       await store.delete(t);
+      if (rec) await notify("Table " + t + " complete", "Table " + t + " order completed." + (rec.total ? " Total: " + rec.total + "." : "") + (rec.payment ? " Payment: " + rec.payment + "." : ""));
       return json({ ok: true });
     }
     return json({ error: "unknown action" }, 400);

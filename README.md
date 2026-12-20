@@ -34,4 +34,10 @@ Test it
 2. On phone 2 type table 5: you should see the "already has an order in progress" message.
 3. Open /staff/ on a third device, enter the PIN, tap Mark complete twice. Phone 2 can now use table 5.
 
+Optional: phone notification when staff mark a table complete
+1. Install the free ntfy app on the phone that should get the alerts (iPhone or Android).
+2. In the app, tap + and subscribe to a topic name only you know, e.g. karachi-karahi-8f3k29xq (make it long and random: anyone who knows the name can read the alerts).
+3. In Netlify > Site configuration > Environment variables, add NTFY_TOPIC with that same topic name, then redeploy.
+4. Mark a table complete on the staff screen: the phone gets "Table 7 complete".
+
 Changing the menu or prices later: edit the MENU list near the bottom of public/index.html (or ask Claude to do it) and redeploy.

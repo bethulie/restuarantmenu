@@ -25,6 +25,7 @@ button{min-height:50px;padding:0 18px;border:0;border-radius:12px;font-weight:70
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .info{flex:1;min-height:0;padding:0;border-radius:0;background:none;color:inherit;text-align:left;font-weight:400;font-size:inherit}
 .hint{display:block;margin-top:2px;color:var(--teal);font-weight:600;font-size:.9rem}
+.paytag{display:block;font-weight:700;color:var(--chili)}
 .detail[hidden]{display:none}
 .detail{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
 .detail ul{list-style:none;margin:0;padding:0}
@@ -90,7 +91,9 @@ function render(tables){
     var num = document.createElement("span"); num.className = "num"; num.textContent = "Table " + t.table;
     var when = document.createElement("span"); when.className = "when"; when.textContent = "Ordered " + ago(t.since);
     var hint = document.createElement("span"); hint.className = "hint";
-    info.appendChild(num); info.appendChild(when); info.appendChild(hint);
+    var pay = null;
+    if (t.payment){ pay = document.createElement("span"); pay.className = "paytag"; pay.textContent = "Payment: " + t.payment; }
+    info.appendChild(num); info.appendChild(when); if (pay) info.appendChild(pay); info.appendChild(hint);
 
     var detail = document.createElement("div"); detail.className = "detail";
     if (t.items && t.items.length){
