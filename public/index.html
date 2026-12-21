@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Karachi Karahi House – Menu</title>
+<title>My Pindi Derby – Menu</title>
 <style>
 :root{
   --bg:#fbf4e4; --surface:#fffaf0; --ink:#2a1a12; --muted:#6e5a4c;
@@ -105,16 +105,17 @@ footer{margin-top:36px;padding-top:18px;border-top:6px double var(--chili);color
 <body>
 <div class="wrap">
   <header>
-    <h1>Karachi Karahi House</h1>
-    <p class="sub">Karahi cooked fresh in the wok. <b>Tap any dish to order on WhatsApp.</b></p>
+    <h1>My Pindi Derby</h1>
+    <p class="sub">Freshly prepared Pakistani food. <b>Choose your dishes and place your order.</b></p>
   </header>
-  <div class="tbl"><label for="table"><span class="tbl-title">Your table number</span><small>Dining in? Enter it so we know where to bring your food. Leave empty for takeaway.</small></label><input id="table" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Table no."></div>
+  <div class="tbl"><label for="customer-name"><span class="tbl-title">Your name</span><small>Please enter a name for your order.</small></label><input id="customer-name" type="text" maxlength="60" autocomplete="name" placeholder="Your name" style="width:48%;min-height:52px;font-size:1.1rem"></div>
+  <div class="tbl"><label for="table"><span class="tbl-title">Table number (optional)</span><small>Enter your table number for dining in. Leave empty for collection.</small></label><input id="table" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Table no."></div>
   <p id="tblmsg" class="tblmsg" role="alert" hidden></p>
 
   <nav id="nav" aria-label="Menu sections"></nav>
   <main id="menu"></main>
 
-  <footer>Message us on WhatsApp to confirm availability.</footer>
+  <footer>My Pindi Derby · 18 Lowerdale Road, Derby DE23 6WY</footer>
 </div>
 
 <div id="bar" hidden><button class="clear" type="button" data-a="clear">Clear</button><button id="send" class="order" type="button" data-a="review"><span id="sendtxt"></span></button></div>
@@ -127,9 +128,8 @@ footer{margin-top:36px;padding-top:18px;border-top:6px double var(--chili);color
     <p id="sheet-total" class="sheet-total"></p>
     <fieldset class="pay">
       <legend>How would you like to pay?</legend>
-      <label><input type="radio" name="pay" value="Cash"> Cash</label>
-      <label><input type="radio" name="pay" value="Card"> Card</label>
-      <label><input type="radio" name="pay" value="Bank transfer"> Bank transfer</label>
+      <label><input type="radio" name="pay" value="Pay at counter"> Pay at counter (cash or card)</label>
+      <label style="opacity:.55;cursor:not-allowed"><input type="radio" name="pay" value="Online card" disabled> Pay online by card (coming soon)</label>
     </fieldset>
     <p id="payinfo" class="payinfo" hidden></p>
     <p id="payerr" class="warnmsg" role="alert" hidden>Please choose how you would like to pay.</p>
@@ -232,7 +232,7 @@ function closeThanks(){ document.getElementById("thanks").hidden = true; }
 function showThanks(href){
   var t = document.getElementById("table").value.trim();
   var p = selectedPay(), parts = [];
-  if (t) parts.push("Table " + t);
+  if (t) parts.push("Table " + t); else parts.push("Collection");
   if (p) parts.push(p);
   document.getElementById("thanks-table").textContent = parts.join(" \u00b7 ");
   var pi = document.getElementById("thanks-pay"), pt = payText(p);
@@ -248,8 +248,8 @@ function showThanks(href){
 var cur = null;
 function selectedPay(){ var r = document.querySelector('input[name="pay"]:checked'); return r ? r.value : ""; }
 function payText(p){
-  if (p !== "Bank transfer") return "";
-  return BANK_DETAILS ? "Bank details: " + BANK_DETAILS : "We will send you our bank details on WhatsApp.";
+  if (p !== "Online card") return "Pay at the counter by cash or card.";
+  return "Online card payment is not enabled yet.";
 }
 function showPayInfo(){
   var el = document.getElementById("payinfo"), txt = payText(selectedPay());
@@ -259,9 +259,9 @@ function clearPay(){ var r = document.querySelector('input[name="pay"]:checked')
 function refreshConfirm(){
   if (!cur) return;
   var p = selectedPay();
-  document.getElementById("confirm").href = link(tbl() + "Hello Karachi Karahi House, I would like to order:\n" + cur.lines.join("\n") + "\nTotal: " + totalText(cur) + (p ? "\nPayment: " + p : ""));
+  document.getElementById("confirm").href = link(tbl() + "Hello My Pindi Derby, I would like to order:\n" + cur.lines.join("\n") + "\nTotal: " + totalText(cur) + (p ? "\nPayment: " + p : ""));
 }
-var API = "/api/tables", busy = [];
+var API = "/api/orders", busy = [];
 function tnum(){ return document.getElementById("table").value.trim().toUpperCase(); }
 function isBusy(t){ return !!t && busy.indexOf(t) !== -1; }
 function loadBusy(){
@@ -278,11 +278,14 @@ function showTableMsg(){
   } else { m.hidden = true; }
 }
 function claimTable(){
-  var t = tnum(); if (!t) return Promise.resolve(true);
-  var o = order();
-  return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim", table: t, items: o.lines, total: totalText(o), payment: selectedPay() }), keepalive: true })
-    .then(function(r){ return r.status !== 409; })
-    .catch(function(){ return true; });
+  var t = tnum(), o = order();
+  var name = document.getElementById("customer-name").value.trim();
+  if (!name) return Promise.resolve({ ok: false, error: "Please enter your name." });
+  return fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    action: "create", customerName: name, orderType: t ? "table" : "collection", table: t || "",
+    items: o.lines, total: totalText(o), payment: selectedPay()
+  }) }).then(function(r){ return r.json().then(function(j){ return { ok: r.ok && !!j.ok, error: j.error || "Could not save your order." }; }); })
+    .catch(function(){ return { ok: false, error: "Could not connect to the ordering system. Please try again or contact us on WhatsApp." }; });
 }
 function openSheet(){
   var o = order(); if (!o.n) return;
@@ -302,16 +305,22 @@ document.addEventListener("click", function(e){
   if (e.target.id === "sheet"){ closeSheet(); return; }
   if (e.target.id === "thanks"){ closeThanks(); return; }
   if (e.target.closest("#confirm")){
+    if (!document.getElementById("customer-name").value.trim()){
+      e.preventDefault();
+      alert("Please enter your name before sending your order.");
+      document.getElementById("customer-name").focus();
+      return;
+    }
     if (!selectedPay()){
       e.preventDefault();
       var pe = document.getElementById("payerr"); pe.hidden = false; pe.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     showThanks(document.getElementById("confirm").href);
-    claimTable().then(function(ok){
-      if (ok) return;
+    claimTable().then(function(result){
+      if (result.ok) return;
       var w = document.getElementById("thanks-warn");
-      w.textContent = "Table " + document.getElementById("table").value.trim() + " has just been taken by another order. Please let a member of staff know.";
+      w.textContent = result.error || "Your order could not be saved. Please contact us on WhatsApp.";
       w.hidden = false;
     });
     return;
